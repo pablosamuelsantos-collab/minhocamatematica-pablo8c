@@ -1,217 +1,126 @@
-/*
- * MODELO DE JOGO — Jogos VR
- * -------------------------
- * Este arquivo é seu. Troque a lógica, o placar e as regras.
- * O que NÃO deve mudar é o contrato com o portal, explicado abaixo.
- */
-(function () {
-  "use strict";
+// Elementos da tela (HTML)
+const canvas = document.getElementById("telaJogo");
+const ctx = canvas.getContext("2d");
+const textoNivel = document.getElementById("textoNivel");
+const textoPontos = document.getElementById("textoPontos");
+const textoConta = document.getElementById("textoConta");
+const caixaFeedback = document.getElementById("caixaFeedback");
+const telaSobreposicao = document.getElementById("telaSobreposicao");
+const tituloSobre = document.getElementById("tituloSobre");
+const textoSobre = document.getElementById("textoSobre");
+const btnIniciar = document.getElementById("btnIniciar");
+const btnTema = document.getElementById("btnTema");
+const botoesSeta = document.querySelectorAll(".btn-seta");
 
-  // 1. Configuração: mude à vontade.
-  var CONFIG = {
-    rounds: 10,
-    title: "Clique no Alvo",
-  };
+// Configurações do quadro (grade 16x16 quadrados de 25px cada = 400x400)
+const TOTAL_BLOCOS = 16;
+const TAMANHO_BLOCO = canvas.width / TOTAL_BLOCOS;
+const TOTAL_NIVEIS = 7;
 
-  var state = {
-    score: 0,
-    round: 0,
-    startedAt: null,
-    finished: false,
-    timerId: null,
-  };
+// Variáveis principais do jogo
+let minhoca = [];
+let direcaoAtual = { x: 1, y: 0 };
+let proximaDirecao = { x: 1, y: 0 };
+let opcoesNoQuadro = [];
+let contaAtual = { texto: "", resposta: 0, explicacao: "" };
 
-  var els = {
-    board: document.getElementById("board"),
-    score: document.getElementById("score"),
-    total: document.getElementById("total"),
-    timer: document.getElementById("timer"),
-    hint: document.getElementById("start-hint"),
-    restart: document.getElementById("restart"),
-    result: document.getElementById("result"),
-    resultText: document.getElementById("result-text"),
-    playAgain: document.getElementById("play-again"),
-  };
+let nivelAtual = 1;
+let pontos = 0;
+let jogoAtivo = false;
+let loopJogo = null;
+let tempoInicio = 0;
 
-  // 2. Avisa o portal que o jogo carregou.
-  window.parent.postMessage({ type: "vrgame:ready" }, "*");
+// --- CONTRATO DE COMUNICAÇÃO COM O PORTAL ---
+function enviarMensagemPortal(dados) {
+  window.parent.postMessage(dados, "*");
+}
 
-  function formatTime(ms) {
-    return (ms / 1000).toFixed(1).replace(".", ",") + "s";
-  }
+function atualizarAlturaPortal() {
+  const altura = document.documentElement.scrollHeight;
+  enviarMensagemPortal({ type: "vrgame:resize", height: altura });
+}
 
-  function startTimer() {
-    if (state.startedAt) return;
-    state.startedAt = Date.now();
-    state.timerId = window.setInterval(function () {
-      els.timer.textContent = formatTime(Date.now() - state.startedAt);
-    }, 100);
-  }
+// Avisa o portal que o jogo carregou e observa mudanças de tamanho na tela
+window.addEventListener("load", () => {
+  enviarMensagemPortal({ type: "vrgame:ready" });
+  atualizarAlturaPortal();
 
-  function stopTimer() {
-    if (state.timerId) {
-      window.clearInterval(state.timerId);
-      state.timerId = null;
-    }
-  }
-
-  function spawnTarget() {
-    var old = els.board.querySelector(".target");
-    if (old) old.remove();
-
-    var size = 64;
-    var maxX = Math.max(0, els.board.clientWidth - size - 8);
-    var maxY = Math.max(0, els.board.clientHeight - size - 8);
-
-    var button = document.createElement("button");
-    button.type = "button";
-    button.className = "target";
-    button.setAttribute("aria-label", "Alvo " + (state.round + 1));
-    button.style.left = 4 + Math.random() * maxX + "px";
-    button.style.top = 4 + Math.random() * maxY + "px";
-    button.addEventListener("click", hitTarget);
-    els.board.appendChild(button);
-    button.focus();
-  }
-
-  function hitTarget() {
-    if (state.finished) return;
-    startTimer();
-
-    state.score += 1;
-    state.round += 1;
-    els.score.textContent = String(state.score);
-
-    if (state.round >= CONFIG.rounds) {
-      finish();
-      return;
-    }
-
-    spawnTarget();
-  }
-
-  function finish() {
-    state.finished = true;
-    stopTimer();
-    var timeMs = state.startedAt ? Date.now() - state.startedAt : 0;
-
-    els.result.hidden = false;
-    els.resultText.textContent =
-      "Você acertou " +
-      state.score +
-      " de " +
-      CONFIG.rounds +
-      " alvos em " +
-      formatTime(timeMs) +
-      ".";
-
-    // 3. Avisa o portal que a partida terminou e envia o resultado.
-    window.parent.postMessage(
-      {
-        type: "vrgame:finish",
-        score: state.score,
-        maxScore: CONFIG.rounds,
-        timeMs: timeMs,
-        detail: { mode: "template" },
-      },
-      "*"
-    );
-  }
-
-  function reset() {
-    stopTimer();
-    state.score = 0;
-    state.round = 0;
-    state.startedAt = null;
-    state.finished = false;
-    els.score.textContent = "0";
-    els.timer.textContent = "0,0s";
-    els.result.hidden = true;
-    els.hint.hidden = false;
-    els.total.textContent = String(CONFIG.rounds);
-
-    var old = els.board.querySelector(".target");
-    if (old) old.remove();
-  }
-
-  // 4. O portal avisa se o tema é claro ou escuro.
-  function applyTheme(theme) {
-    if (theme === "dark" || theme === "light") {
-      document.documentElement.dataset.theme = theme;
-    }
-  }
-
-  // Na nova aba não existe portal: ?theme= > localStorage > preferência do sistema.
-  function preferredTheme() {
-    try {
-      var fromQuery = new URLSearchParams(window.location.search).get("theme");
-      if (fromQuery === "dark" || fromQuery === "light") return fromQuery;
-    } catch (error) {
-      // URLSearchParams indisponível: segue para a próxima opção
-    }
-
-    try {
-      var saved = window.localStorage.getItem("theme");
-      if (saved === "dark" || saved === "light") return saved;
-    } catch (error) {
-      // armazenamento bloqueado: usa a preferência do sistema
-    }
-
-    return window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light";
-  }
-
-  var lastHeight = 0;
-
-  function reportHeight() {
-    var height = Math.ceil(document.body.getBoundingClientRect().height);
-    if (Math.abs(height - lastHeight) < 4) return;
-    lastHeight = height;
-    window.parent.postMessage({ type: "vrgame:resize", height: height }, "*");
-  }
-
-  window.addEventListener("message", function (event) {
-    if (!event.data) return;
-
-    if (event.data.type === "vrgame:theme") {
-      applyTheme(event.data.theme);
-    }
-
-    if (event.data.type === "vrgame:fullscreen") {
-      document.documentElement.classList.toggle(
-        "is-fullscreen",
-        Boolean(event.data.fullscreen)
-      );
-    }
+  const observadorTamanho = new ResizeObserver(() => {
+    atualizarAlturaPortal();
   });
+  observadorTamanho.observe(document.body);
+});
 
-  els.board.addEventListener("pointerdown", function () {
-    if (state.round === 0 && !state.finished) {
-      els.hint.hidden = true;
-      spawnTarget();
+window.addEventListener("resize", atualizarAlturaPortal);
+
+// Escuta ordens do portal (mudar tema ou tela cheia)
+window.addEventListener("message", (evento) => {
+  const dados = evento.data;
+  if (!dados || typeof dados !== "object") return;
+
+  if (dados.type === "vrgame:theme") {
+    const tema = dados.theme === "light" ? "light" : "dark";
+    document.body.setAttribute("data-theme", tema);
+    desenharQuadro();
+  }
+
+  if (dados.type === "vrgame:fullscreen") {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
     }
-  });
+  }
+});
 
-  els.restart.addEventListener("click", reset);
-  els.playAgain.addEventListener("click", reset);
+// Botão interno para alternar entre tema escuro (quadro negro) e claro (quadro branco)
+btnTema.addEventListener("click", () => {
+  const temaAtual = document.body.getAttribute("data-theme");
+  const novoTema = temaAtual === "dark" ? "light" : "dark";
+  document.body.setAttribute("data-theme", novoTema);
+  desenharQuadro();
+});
 
-  applyTheme(preferredTheme());
+// --- LÓGICA DAS CONTAS DE MATEMÁTICA (PROGRESSÃO POR NÍVEL) ---
+function gerarContaPorNivel(nivel) {
+  let num1, num2, operacao, resposta, texto, explicacao;
 
-  if (window.self === window.top) {
-    document.documentElement.classList.add("is-standalone");
+  if (nivel <= 2) {
+    // Níveis 1 e 2: somas simples com números positivos
+    num1 = numeroAleatorio(2, 12);
+    num2 = numeroAleatorio(2, 12);
+    operacao = "+";
+    resposta = num1 + num2;
+    texto = `${num1} + ${num2} = ?`;
+    explicacao = `${num1} + ${num2} é igual a ${resposta}.`;
+  } else if (nivel <= 4) {
+    // Níveis 3 e 4: subtrações com resultado positivo
+    num1 = numeroAleatorio(10, 25);
+    num2 = numeroAleatorio(2, num1);
+    operacao = "-";
+    resposta = num1 - num2;
+    texto = `${num1} - ${num2} = ?`;
+    explicacao = `Tirando ${num2} de ${num1}, sobram ${resposta}.`;
+  } else if (nivel <= 6) {
+    // Níveis 5 e 6: introdução a números negativos (Ensino Fundamental 2)
+    num1 = numeroAleatorio(3, 12);
+    num2 = numeroAleatorio(num1 + 1, 20);
+    operacao = "-";
+    resposta = num1 - num2;
+    texto = `${num1} - ${num2} = ?`;
+    explicacao = `Como ${num2} é maior que ${num1}, o resultado fica negativo: ${resposta}.`;
+  } else {
+    // Nível 7 (Desafio final): operação com número negativo na frente
+    num1 = numeroAleatorio(-10, -2);
+    num2 = numeroAleatorio(4, 15);
+    operacao = "+";
+    resposta = num1 + num2;
+    texto = `(${num1}) + ${num2} = ?`;
+    explicacao = `Devendo ${Math.abs(num1)} e ganhando ${num2}, o saldo final é ${resposta}.`;
   }
 
-  window.addEventListener("storage", function (event) {
-    if (event.key === "theme") applyTheme(event.newValue);
-  });
+  return { texto, resposta, explicacao };
+}
 
-  window.addEventListener("resize", reportHeight);
-  if ("ResizeObserver" in window) {
-    new ResizeObserver(reportHeight).observe(document.body);
-  }
-  window.requestAnimationFrame(reportHeight);
-
-  els.total.textContent = String(CONFIG.rounds);
-  document.getElementById("title").textContent = CONFIG.title;
-})();
+function numeroAleatorio(min, max) {
+  return Math.floor(Math.random() * (max - min +

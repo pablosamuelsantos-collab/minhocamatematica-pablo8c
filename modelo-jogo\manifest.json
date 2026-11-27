@@ -1,16 +1,16 @@
 {
-  "slug": "meu-jogo",
-  "title": "Nome do meu jogo",
-  "author": "Seu nome",
-  "authorClass": "Sua turma",
+  "slug": "minhoca-matematica",
+  "title": "Minhoca Matemática",
+  "author": "Pablo",
+  "authorClass": "8C - Robótica",
   "discipline": "Matemática",
-  "grades": ["6º", "7º"],
-  "tags": ["palavra-chave", "outra-palavra"],
-  "description": "Uma frase curta que explica o que o jogo ensina.",
-  "instructions": "Como jogar, em uma ou duas frases.",
-  "duration": 5,
+  "grades": ["6º ano", "7º ano", "8º ano", "9º ano"],
+  "tags": ["matemática", "adição", "subtração", "cálculo mental", "minhoca"],
+  "description": "Guie a minhoca pelo quadro escolar para comer o resultado certo das contas de adição e subtração em 7 níveis.",
+  "instructions": "Use as setas do teclado (ou W, A, S, D) ou toque nos botões direcionais na tela para guiar a minhoca até o número que responde à conta no topo. Evite bater nas bordas, no corpo da minhoca ou pegar o número errado.",
+  "duration": "2-4 min",
   "version": "1.0.0",
   "entry": "index.html",
   "cover": "cover.svg",
-  "createdAt": "2026-11-02"
+  "createdAt": "2026-11-27"
 }

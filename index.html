@@ -146,4 +146,342 @@
     .btn-seta {
       width: 64px;
       height: 52px;
-      font-size:
+      font-size: 1.3rem;
+      background-color: var(--bg-botao);
+      color: var(--texto-giz);
+      border: 2px solid var(--borda-quadro);
+      user-select: none;
+    }
+    .btn-seta:hover { background-color: var(--bg-botao-hover); }
+  </style>
+</head>
+<body data-theme="dark">
+  <main class="container">
+    <header class="cabecalho">
+      <div class="titulo-area">
+        <h1>Minhoca Matemática</h1>
+        <button id="btnTema" class="btn-secundario" type="button" aria-label="Alternar tema">🌓 Tema</button>
+      </div>
+      <div class="placar" role="status" aria-live="polite">
+        <div class="info-item">Nível: <strong id="textoNivel">1/7</strong></div>
+        <div class="info-item">Pontos: <strong id="textoPontos">0</strong></div>
+      </div>
+      <div class="quadro-conta">
+        <span class="etiqueta-conta">Resolva:</span>
+        <strong id="textoConta" class="conta-destaque">---</strong>
+      </div>
+    </header>
+
+    <div id="caixaFeedback" class="feedback neutro" role="alert" aria-live="assertive">
+      Use as setas do teclado ou os botões abaixo para guiar a minhoca até a resposta certa!
+    </div>
+
+    <div class="area-jogo">
+      <canvas id="telaJogo" width="400" height="400" aria-label="Quadro do jogo"></canvas>
+      <div id="telaSobreposicao" class="sobreposicao">
+        <h2 id="tituloSobre">Pronto para jogar?</h2>
+        <p id="textoSobre">Coma o número certo no quadro e complete os 7 níveis sem bater nas bordas!</p>
+        <button id="btnIniciar" class="btn-principal" type="button">Começar Jogo</button>
+      </div>
+    </div>
+
+    <nav class="controles-mobile" aria-label="Controles">
+      <div class="linha-controle">
+        <button class="btn-seta" data-dir="CIMA" type="button">▲</button>
+      </div>
+      <div class="linha-controle">
+        <button class="btn-seta" data-dir="ESQUERDA" type="button">◀</button>
+        <button class="btn-seta" data-dir="BAIXO" type="button">▼</button>
+        <button class="btn-seta" data-dir="DIREITA" type="button">▶</button>
+      </div>
+    </nav>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("telaJogo");
+    const ctx = canvas.getContext("2d");
+    const textoNivel = document.getElementById("textoNivel");
+    const textoPontos = document.getElementById("textoPontos");
+    const textoConta = document.getElementById("textoConta");
+    const caixaFeedback = document.getElementById("caixaFeedback");
+    const telaSobreposicao = document.getElementById("telaSobreposicao");
+    const tituloSobre = document.getElementById("tituloSobre");
+    const textoSobre = document.getElementById("textoSobre");
+    const btnIniciar = document.getElementById("btnIniciar");
+    const btnTema = document.getElementById("btnTema");
+    const botoesSeta = document.querySelectorAll(".btn-seta");
+
+    const TOTAL_BLOCOS = 16;
+    const TAMANHO_BLOCO = canvas.width / TOTAL_BLOCOS;
+    const TOTAL_NIVEIS = 7;
+
+    let minhoca = [];
+    let direcaoAtual = { x: 1, y: 0 };
+    let proximaDirecao = { x: 1, y: 0 };
+    let opcoesNoQuadro = [];
+    let contaAtual = { texto: "", resposta: 0, explicacao: "" };
+    let nivelAtual = 1;
+    let pontos = 0;
+    let jogoAtivo = false;
+    let loopJogo = null;
+    let tempoInicio = 0;
+
+    function enviarMensagemPortal(dados) {
+      window.parent.postMessage(dados, "*");
+    }
+
+    function atualizarAlturaPortal() {
+      enviarMensagemPortal({ type: "vrgame:resize", height: document.documentElement.scrollHeight });
+    }
+
+    window.addEventListener("load", () => {
+      enviarMensagemPortal({ type: "vrgame:ready" });
+      atualizarAlturaPortal();
+      new ResizeObserver(atualizarAlturaPortal).observe(document.body);
+    });
+
+    window.addEventListener("resize", atualizarAlturaPortal);
+
+    window.addEventListener("message", (evento) => {
+      const dados = evento.data;
+      if (!dados || typeof dados !== "object") return;
+      if (dados.type === "vrgame:theme") {
+        document.body.setAttribute("data-theme", dados.theme === "light" ? "light" : "dark");
+        desenharQuadro();
+      }
+      if (dados.type === "vrgame:fullscreen") {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        } else if (document.fullscreenElement && document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      }
+    });
+
+    btnTema.addEventListener("click", () => {
+      const novoTema = document.body.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.body.setAttribute("data-theme", novoTema);
+      desenharQuadro();
+    });
+
+    function numeroAleatorio(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function gerarContaPorNivel(nivel) {
+      let num1, num2, resposta, texto, explicacao;
+      if (nivel <= 2) {
+        num1 = numeroAleatorio(2, 12);
+        num2 = numeroAleatorio(2, 12);
+        resposta = num1 + num2;
+        texto = `${num1} + ${num2} = ?`;
+        explicacao = `${num1} + ${num2} é igual a ${resposta}.`;
+      } else if (nivel <= 4) {
+        num1 = numeroAleatorio(10, 25);
+        num2 = numeroAleatorio(2, num1);
+        resposta = num1 - num2;
+        texto = `${num1} - ${num2} = ?`;
+        explicacao = `Tirando ${num2} de ${num1}, sobram ${resposta}.`;
+      } else if (nivel <= 6) {
+        num1 = numeroAleatorio(3, 12);
+        num2 = numeroAleatorio(num1 + 1, 20);
+        resposta = num1 - num2;
+        texto = `${num1} - ${num2} = ?`;
+        explicacao = `Como ${num2} é maior que ${num1}, o resultado fica negativo: ${resposta}.`;
+      } else {
+        num1 = numeroAleatorio(-10, -2);
+        num2 = numeroAleatorio(4, 15);
+        resposta = num1 + num2;
+        texto = `(${num1}) + ${num2} = ?`;
+        explicacao = `Devendo ${Math.abs(num1)} e ganhando ${num2}, o saldo final é ${resposta}.`;
+      }
+      return { texto, resposta, explicacao };
+    }
+
+    function gerarPosicaoLivre() {
+      let posX, posY, ocupada;
+      do {
+        posX = numeroAleatorio(1, TOTAL_BLOCOS - 2);
+        posY = numeroAleatorio(1, TOTAL_BLOCOS - 2);
+        const bateMinhoca = minhoca.some((p) => p.x === posX && p.y === posY);
+        const bateOpcao = opcoesNoQuadro.some((op) => op.x === posX && op.y === posY);
+        ocupada = bateMinhoca || bateOpcao;
+      } while (ocupada);
+      return { x: posX, y: posY };
+    }
+
+    function prepararNovaRodada() {
+      contaAtual = gerarContaPorNivel(nivelAtual);
+      textoConta.textContent = contaAtual.texto;
+      textoNivel.textContent = `${nivelAtual}/${TOTAL_NIVEIS}`;
+      opcoesNoQuadro = [];
+
+      const posCerta = gerarPosicaoLivre();
+      opcoesNoQuadro.push({ x: posCerta.x, y: posCerta.y, valor: contaAtual.resposta, correta: true });
+
+      const valoresUsados = new Set([contaAtual.resposta]);
+      while (opcoesNoQuadro.length < 3) {
+        const dif = numeroAleatorio(-5, 5);
+        const valorErrado = contaAtual.resposta + (dif === 0 ? 3 : dif);
+        if (!valoresUsados.has(valorErrado)) {
+          valoresUsados.add(valorErrado);
+          const posErrada = gerarPosicaoLivre();
+          opcoesNoQuadro.push({ x: posErrada.x, y: posErrada.y, valor: valorErrado, correta: false });
+        }
+      }
+    }
+
+    function iniciarJogo() {
+      nivelAtual = 1;
+      pontos = 0;
+      textoPontos.textContent = pontos;
+      tempoInicio = Date.now();
+      minhoca = [{ x: 6, y: 8 }, { x: 5, y: 8 }, { x: 4, y: 8 }];
+      direcaoAtual = { x: 1, y: 0 };
+      proximaDirecao = { x: 1, y: 0 };
+      atualizarFeedback("Guie a minhoca até o resultado certo!", "neutro");
+      telaSobreposicao.classList.add("oculta");
+      jogoAtivo = true;
+      prepararNovaRodada();
+      iniciarVelocidadeDoNivel();
+      desenharQuadro();
+    }
+
+    function iniciarVelocidadeDoNivel() {
+      if (loopJogo) clearInterval(loopJogo);
+      loopJogo = setInterval(atualizarJogo, Math.max(150, 260 - nivelAtual * 14));
+    }
+
+    function atualizarJogo() {
+      if (!jogoAtivo) return;
+      direcaoAtual = { ...proximaDirecao };
+      const cabeca = minhoca[0];
+      const novaCabeca = { x: cabeca.x + direcaoAtual.x, y: cabeca.y + direcaoAtual.y };
+
+      if (novaCabeca.x < 0 || novaCabeca.x >= TOTAL_BLOCOS || novaCabeca.y < 0 || novaCabeca.y >= TOTAL_BLOCOS) {
+        encerrarJogo(false, "Ops! A minhoca bateu na borda do quadro.");
+        return;
+      }
+
+      if (minhoca.some((p) => p.x === novaCabeca.x && p.y === novaCabeca.y)) {
+        encerrarJogo(false, "Ops! A minhoca bateu no próprio corpo.");
+        return;
+      }
+
+      minhoca.unshift(novaCabeca);
+      const opcaoComida = opcoesNoQuadro.find((op) => op.x === novaCabeca.x && op.y === novaCabeca.y);
+
+      if (opcaoComida) {
+        if (opcaoComida.correta) {
+          pontos += 10;
+          textoPontos.textContent = pontos;
+          atualizarFeedback(`Acertou! ${contaAtual.explicacao}`, "acerto");
+          if (nivelAtual >= TOTAL_NIVEIS) {
+            encerrarJogo(true, "Parabéns! Você completou todos os 7 níveis!");
+            return;
+          }
+          nivelAtual++;
+          prepararNovaRodada();
+          iniciarVelocidadeDoNivel();
+        } else {
+          encerrarJogo(false, `Você pegou ${opcaoComida.valor}, mas ${contaAtual.explicacao}`);
+          return;
+        }
+      } else {
+        minhoca.pop();
+      }
+      desenharQuadro();
+    }
+
+    function encerrarJogo(venceu, motivo) {
+      jogoAtivo = false;
+      clearInterval(loopJogo);
+      if (venceu) {
+        atualizarFeedback(motivo, "acerto");
+        tituloSobre.textContent = "Você Venceu!";
+        textoSobre.textContent = `Você acertou todas as 7 contas e fez ${pontos} pontos!`;
+      } else {
+        atualizarFeedback(motivo, "erro");
+        tituloSobre.textContent = "Fim de Jogo";
+        textoSobre.textContent = `${motivo} Você chegou até o nível ${nivelAtual}.`;
+      }
+      btnIniciar.textContent = "Jogar Novamente";
+      telaSobreposicao.classList.remove("oculta");
+      enviarMensagemPortal({
+        type: "vrgame:finish",
+        score: pontos,
+        maxScore: TOTAL_NIVEIS * 10,
+        timeMs: Date.now() - tempoInicio,
+        detail: { jogo: "minhoca-matematica" }
+      });
+    }
+
+    function atualizarFeedback(mensagem, tipo) {
+      caixaFeedback.textContent = mensagem;
+      caixaFeedback.className = `feedback ${tipo}`;
+    }
+
+    function desenharQuadro() {
+      const temaClaro = document.body.getAttribute("data-theme") === "light";
+      ctx.fillStyle = temaClaro ? "#ffffff" : "#1e3528";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = temaClaro ? "rgba(0, 0, 0, 0.06)" : "rgba(255, 255, 255, 0.06)";
+      ctx.lineWidth = 1;
+      for (let i = 1; i < TOTAL_BLOCOS; i++) {
+        const pos = i * TAMANHO_BLOCO;
+        ctx.beginPath(); ctx.moveTo(pos, 0); ctx.lineTo(pos, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, pos); ctx.lineTo(canvas.width, pos); ctx.stroke();
+      }
+
+      opcoesNoQuadro.forEach((opcao) => {
+        const cx = opcao.x * TAMANHO_BLOCO + TAMANHO_BLOCO / 2;
+        const cy = opcao.y * TAMANHO_BLOCO + TAMANHO_BLOCO / 2;
+        ctx.fillStyle = temaClaro ? "#fef3c7" : "#2b4c3a";
+        ctx.beginPath(); ctx.arc(cx, cy, TAMANHO_BLOCO * 0.48, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = temaClaro ? "#d97706" : "#ffd166";
+        ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = temaClaro ? "#1d2622" : "#ffd166";
+        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(String(opcao.valor), cx, cy + 1);
+      });
+
+      minhoca.forEach((parte, indice) => {
+        const x = parte.x * TAMANHO_BLOCO + 2;
+        const y = parte.y * TAMANHO_BLOCO + 2;
+        const tam = TAMANHO_BLOCO - 4;
+        ctx.fillStyle = indice === 0 ? (temaClaro ? "#0d9488" : "#2ec4b6") : (temaClaro ? "#14b8a6" : "#52b788");
+        ctx.beginPath(); ctx.roundRect(x, y, tam, tam, 6); ctx.fill();
+        if (indice === 0) {
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(x + tam * 0.32, y + tam * 0.35, 2.5, 0, Math.PI * 2);
+          ctx.arc(x + tam * 0.68, y + tam * 0.35, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    }
+
+    function mudarDirecao(novaDir) {
+      if (!jogoAtivo) return;
+      if (novaDir === "CIMA" && direcaoAtual.y === 0) proximaDirecao = { x: 0, y: -1 };
+      else if (novaDir === "BAIXO" && direcaoAtual.y === 0) proximaDirecao = { x: 0, y: 1 };
+      else if (novaDir === "ESQUERDA" && direcaoAtual.x === 0) proximaDirecao = { x: -1, y: 0 };
+      else if (novaDir === "DIREITA" && direcaoAtual.x === 0) proximaDirecao = { x: 1, y: 0 };
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) e.preventDefault();
+      if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") mudarDirecao("CIMA");
+      if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") mudarDirecao("BAIXO");
+      if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") mudarDirecao("ESQUERDA");
+      if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") mudarDirecao("DIREITA");
+    });
+
+    botoesSeta.forEach((b) => b.addEventListener("click", () => mudarDirecao(b.getAttribute("data-dir"))));
+    btnIniciar.addEventListener("click", iniciarJogo);
+    desenharQuadro();
+  </script>
+</body>
+</html>

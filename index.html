@@ -4,41 +4,180 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Minhoca Matemática</title>
-  <link rel="stylesheet" href="style.css">
+  <style>
+    :root {
+      --bg-pagina: #141917;
+      --bg-quadro: #1e3528;
+      --borda-quadro: #8b5a2b;
+      --texto-giz: #f4f7f5;
+      --texto-suave: #b8c7be;
+      --destaque-amarelo: #ffd166;
+      --cor-acerto: #2ec4b6;
+      --cor-erro: #e71d36;
+      --bg-botao: #2a4737;
+      --bg-botao-hover: #385e49;
+    }
+
+    body[data-theme="light"] {
+      --bg-pagina: #eef2f0;
+      --bg-quadro: #ffffff;
+      --borda-quadro: #5c6b73;
+      --texto-giz: #1d2622;
+      --texto-suave: #4a5952;
+      --destaque-amarelo: #d97706;
+      --cor-acerto: #0d9488;
+      --cor-erro: #dc2626;
+      --bg-botao: #dce5e0;
+      --bg-botao-hover: #c5d4cc;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-pagina);
+      color: var(--texto-giz);
+      display: flex;
+      justify-content: center;
+      padding: 12px;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .cabecalho { display: flex; flex-direction: column; gap: 8px; }
+    .titulo-area { display: flex; justify-content: space-between; align-items: center; }
+    h1 { font-size: 1.35rem; letter-spacing: 0.5px; }
+
+    .placar {
+      display: flex;
+      justify-content: space-between;
+      background-color: var(--bg-botao);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    .quadro-conta {
+      background-color: var(--bg-quadro);
+      border: 4px solid var(--borda-quadro);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .etiqueta-conta { font-size: 0.95rem; color: var(--texto-suave); margin-right: 8px; }
+    .conta-destaque { font-size: 1.6rem; color: var(--destaque-amarelo); letter-spacing: 1px; }
+
+    .feedback {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      line-height: 1.35;
+      text-align: center;
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid transparent;
+    }
+
+    .feedback.neutro { background-color: var(--bg-botao); color: var(--texto-giz); }
+    .feedback.acerto { background-color: rgba(46, 196, 182, 0.2); border-color: var(--cor-acerto); }
+    .feedback.erro { background-color: rgba(231, 29, 54, 0.2); border-color: var(--cor-erro); }
+
+    .area-jogo {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      background-color: var(--bg-quadro);
+      border: 8px solid var(--borda-quadro);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .sobreposicao {
+      position: absolute;
+      inset: 0;
+      background-color: rgba(20, 25, 23, 0.92);
+      color: #f4f7f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      gap: 14px;
+    }
+
+    .sobreposicao.oculta { display: none; }
+    .sobreposicao h2 { font-size: 1.5rem; color: #ffd166; }
+    .sobreposicao p { font-size: 1rem; line-height: 1.4; }
+
+    button {
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+      border: none;
+      border-radius: 8px;
+      min-width: 44px;
+      min-height: 44px;
+      transition: transform 0.1s ease, background-color 0.2s ease;
+    }
+
+    button:active { transform: scale(0.96); }
+    .btn-principal { background-color: #2ec4b6; color: #0b1a17; padding: 12px 24px; font-size: 1.1rem; }
+    .btn-principal:hover { background-color: #3ad6c7; }
+    .btn-secundario { background-color: var(--bg-botao); color: var(--texto-giz); padding: 8px 12px; font-size: 0.9rem; }
+    .btn-secundario:hover { background-color: var(--bg-botao-hover); }
+
+    .controles-mobile { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 4px; }
+    .linha-controle { display: flex; gap: 10px; }
+    .btn-seta {
+      width: 64px;
+      height: 52px;
+      font-size: 1.3rem;
+      background-color: var(--bg-botao);
+      color: var(--texto-giz);
+      border: 2px solid var(--borda-quadro);
+      user-select: none;
+    }
+    .btn-seta:hover { background-color: var(--bg-botao-hover); }
+  </style>
 </head>
 <body data-theme="dark">
   <main class="container">
-    <!-- Cabeçalho do jogo com pontuação, nível e botão de tema -->
     <header class="cabecalho">
       <div class="titulo-area">
         <h1>Minhoca Matemática</h1>
-        <button id="btnTema" class="btn-secundario" type="button" aria-label="Alternar tema claro ou escuro">
-          🌓 Tema
-        </button>
+        <button id="btnTema" class="btn-secundario" type="button" aria-label="Alternar tema">🌓 Tema</button>
       </div>
-
       <div class="placar" role="status" aria-live="polite">
         <div class="info-item">Nível: <strong id="textoNivel">1/7</strong></div>
         <div class="info-item">Pontos: <strong id="textoPontos">0</strong></div>
       </div>
-
-      <!-- Conta matemática atual exibida como giz no quadro -->
       <div class="quadro-conta">
         <span class="etiqueta-conta">Resolva:</span>
         <strong id="textoConta" class="conta-destaque">---</strong>
       </div>
     </header>
 
-    <!-- Mensagem explicativa de acerto, erro ou instrução -->
     <div id="caixaFeedback" class="feedback neutro" role="alert" aria-live="assertive">
       Use as setas do teclado ou os botões abaixo para guiar a minhoca até a resposta certa!
     </div>
 
-    <!-- Área do quadro escolar onde o jogo acontece -->
     <div class="area-jogo">
-      <canvas id="telaJogo" width="400" height="400" aria-label="Quadro do jogo da minhoca"></canvas>
-
-      <!-- Tela sobreposta para início, derrota ou vitória -->
+      <canvas id="telaJogo" width="400" height="400" aria-label="Quadro do jogo"></canvas>
       <div id="telaSobreposicao" class="sobreposicao">
         <h2 id="tituloSobre">Pronto para jogar?</h2>
         <p id="textoSobre">Coma o número certo no quadro e complete os 7 níveis sem bater nas bordas!</p>
@@ -46,19 +185,65 @@
       </div>
     </div>
 
-    <!-- Controles direcionais grandes para celular e tablet (mínimo 44px) -->
-    <nav class="controles-mobile" aria-label="Controles de direção">
+    <nav class="controles-mobile" aria-label="Controles">
       <div class="linha-controle">
-        <button class="btn-seta" data-dir="CIMA" type="button" aria-label="Mover para cima">▲</button>
+        <button class="btn-seta" data-dir="CIMA" type="button">▲</button>
       </div>
       <div class="linha-controle">
-        <button class="btn-seta" data-dir="ESQUERDA" type="button" aria-label="Mover para a esquerda">◀</button>
-        <button class="btn-seta" data-dir="BAIXO" type="button" aria-label="Mover para baixo">▼</button>
-        <button class="btn-seta" data-dir="DIREITA" type="button" aria-label="Mover para a direita">▶</button>
+        <button class="btn-seta" data-dir="ESQUERDA" type="button">◀</button>
+        <button class="btn-seta" data-dir="BAIXO" type="button">▼</button>
+        <button class="btn-seta" data-dir="DIREITA" type="button">▶</button>
       </div>
     </nav>
   </main>
 
-  <script src="game.js"></script>
-</body>
-</html>
+  <script>
+    const canvas = document.getElementById("telaJogo");
+    const ctx = canvas.getContext("2d");
+    const textoNivel = document.getElementById("textoNivel");
+    const textoPontos = document.getElementById("textoPontos");
+    const textoConta = document.getElementById("textoConta");
+    const caixaFeedback = document.getElementById("caixaFeedback");
+    const telaSobreposicao = document.getElementById("telaSobreposicao");
+    const tituloSobre = document.getElementById("tituloSobre");
+    const textoSobre = document.getElementById("textoSobre");
+    const btnIniciar = document.getElementById("btnIniciar");
+    const btnTema = document.getElementById("btnTema");
+    const botoesSeta = document.querySelectorAll(".btn-seta");
+
+    const TOTAL_BLOCOS = 16;
+    const TAMANHO_BLOCO = canvas.width / TOTAL_BLOCOS;
+    const TOTAL_NIVEIS = 7;
+
+    let minhoca = [];
+    let direcaoAtual = { x: 1, y: 0 };
+    let proximaDirecao = { x: 1, y: 0 };
+    let opcoesNoQuadro = [];
+    let contaAtual = { texto: "", resposta: 0, explicacao: "" };
+    let nivelAtual = 1;
+    let pontos = 0;
+    let jogoAtivo = false;
+    let loopJogo = null;
+    let tempoInicio = 0;
+
+    function enviarMensagemPortal(dados) {
+      window.parent.postMessage(dados, "*");
+    }
+
+    function atualizarAlturaPortal() {
+      enviarMensagemPortal({ type: "vrgame:resize", height: document.documentElement.scrollHeight });
+    }
+
+    window.addEventListener("load", () => {
+      enviarMensagemPortal({ type: "vrgame:ready" });
+      atualizarAlturaPortal();
+      new ResizeObserver(atualizarAlturaPortal).observe(document.body);
+    });
+
+    window.addEventListener("resize", atualizarAlturaPortal);
+
+    window.addEventListener("message", (evento) => {
+      const dados = evento.data;
+      if (!dados || typeof dados !== "object") return;
+      if (dados.type === "vrgame:theme") {
+        document.body.setAttribute("data-theme", dados.theme === "light" ? "light" : "dark");
